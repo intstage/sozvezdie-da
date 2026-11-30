@@ -8,6 +8,8 @@
 </style></head><body><main id="gate"><section><small>СОЗВЕЗДИЕ / КОМАНДА</small><h1>Мероприятия</h1><p id="notice" role="status">Подтвердите вход в Telegram. Доступ проверяется отдельно для мероприятий.</p><iframe id="telegram" title="Войти через Telegram"></iframe><button id="again" hidden>Войти заново</button></section></main><iframe id="app" title="Список мероприятий" hidden referrerpolicy="no-referrer"></iframe><script>
 'use strict';
 const widget=document.getElementById('telegram'), app=document.getElementById('app'), notice=document.getElementById('notice'), again=document.getElementById('again');
+document.title='Запуски · Созвездие';
+document.querySelector('h1').textContent='Запуски';
 const endpoint='https://script.google.com/macros/s/AKfycbw9aSpihm0KMTNTk5ia9yxdA7W6sUjtknvsXqc7IHpzYwokWhI_bCkWDwa1fWX7FG4xQA/exec';
 let login=null, ready=false;
 function start(){if(window.top!==window.self)return;login=null;ready=false;app.hidden=true;app.removeAttribute('src');widget.hidden=false;again.hidden=true;notice.textContent='Подтвердите вход в Telegram. Доступ проверяется отдельно для мероприятий.';widget.src='https://oauth.telegram.org/embed/sozvezdie_da_bot?origin='+encodeURIComponent(location.origin)+'&return_to='+encodeURIComponent(location.origin+location.pathname)+'&size=large&userpic=false&lang=ru';}
