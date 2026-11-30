@@ -5,22 +5,28 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{color-scheme:only light;font:16px Arial,sans-serif;background:#fff;color:#103a60}body{margin:0;background:#fff}main{max-width:960px;margin:auto;padding:clamp(12px,4vw,32px)}section{background:#fff;padding:clamp(6px,2vw,16px)}small{color:#00799b}h1{margin:8px 0 14px}iframe{border:0;color-scheme:only light}#app{width:100%;height:calc(100dvh - 122px);min-height:420px;display:block}#telegram{width:250px;max-width:80%;height:43px;display:block;background:#fff;zoom:1.3}button{color:inherit;background:#e0f4ff;border:1px solid #00799b;border-radius:5px;padding:10px;min-height:44px;cursor:pointer}[hidden]{display:none!important}
-</style></head><body><main id="gate"><section><small>СОЗВЕЗДИЕ / КОМАНДА</small><h1>Мероприятия</h1><p id="notice" role="status">Подтвердите вход в Telegram. Доступ проверяется отдельно для мероприятий.</p><iframe id="telegram" title="Войти через Telegram"></iframe><button id="again" hidden>Войти заново</button></section></main><iframe id="app" title="Список мероприятий" hidden referrerpolicy="no-referrer"></iframe><script>
+body.authorized #app{height:100vh;height:100dvh;min-height:0}
+</style></head><body><main id="gate"><section><small>СОЗВЕЗДИЕ / КОМАНДА</small><h1>Запуски</h1><p id="notice" role="status">Подтвердите вход в Telegram. Доступ проверяется отдельно для мероприятий.</p><iframe id="telegram" title="Войти через Telegram"></iframe><button id="again" hidden>Войти заново</button></section></main><iframe id="app" title="Запуски" hidden referrerpolicy="no-referrer"></iframe><script>
 'use strict';
 const widget=document.getElementById('telegram'), app=document.getElementById('app'), notice=document.getElementById('notice'), again=document.getElementById('again');
 document.title='Запуски · Созвездие';
 document.querySelector('h1').textContent='Запуски';
 const endpoint='https://script.google.com/macros/s/AKfycbw9aSpihm0KMTNTk5ia9yxdA7W6sUjtknvsXqc7IHpzYwokWhI_bCkWDwa1fWX7FG4xQA/exec';
-let login=null, ready=false;
-function start(){if(window.top!==window.self)return;login=null;ready=false;app.hidden=true;app.removeAttribute('src');widget.hidden=false;again.hidden=true;notice.textContent='Подтвердите вход в Telegram. Доступ проверяется отдельно для мероприятий.';widget.src='https://oauth.telegram.org/embed/sozvezdie_da_bot?origin='+encodeURIComponent(location.origin)+'&return_to='+encodeURIComponent(location.origin+location.pathname)+'&size=large&userpic=false&lang=ru';}
+const gate=document.getElementById('gate');
+let login=null, ready=false, appWindow=null, appOrigin=null, signedIn=false;
+function start(){if(window.top!==window.self)return;login=null;ready=false;appWindow=null;appOrigin=null;signedIn=false;gate.hidden=false;document.body.classList.remove('authorized');app.hidden=true;app.removeAttribute('src');widget.hidden=false;again.hidden=true;notice.textContent='Подтвердите вход в Telegram. Доступ проверяется отдельно для мероприятий.';widget.src='https://oauth.telegram.org/embed/sozvezdie_da_bot?origin='+encodeURIComponent(location.origin)+'&return_to='+encodeURIComponent(location.origin+location.pathname)+'&size=large&userpic=false&lang=ru';}
 function belongs(source){ try{for(let n=source,i=0;n&&i<5;i++){if(n===app.contentWindow)return true;if(n===window||n===n.parent)return false;n=n.parent;}}catch(_){}return false;}
 addEventListener('message',e=>{
   if(window.top!==window.self)return;
   if(e.origin==='https://oauth.telegram.org'&&e.source===widget.contentWindow){let d;try{d=typeof e.data==='string'?JSON.parse(e.data):e.data;}catch(_){return;}
     if(d?.event==='auth_user'&&d.auth_data?.hash&&!login){login=d.auth_data;widget.hidden=true;again.hidden=false;notice.textContent='Проверяем доступ…';app.src=endpoint;setTimeout(()=>{if(!ready&&login)notice.textContent='Не удалось открыть сервер мероприятий. Войдите заново или сообщите владельцу.';},12000);}return;}
   if(login&&!ready&&e.data?.type==='sz-events-ready'&&/^https:\/\/(?:[a-z0-9-]+\.)?googleusercontent\.com$/.test(e.origin)&&belongs(e.source)){
-    ready=true; app.hidden=false; notice.textContent='Вход подтверждён в Telegram. Права проверяет сервер.';e.source.postMessage({type:'sz-events-login',login},e.origin);
+    ready=true;appWindow=e.source;appOrigin=e.origin;app.hidden=false;notice.textContent='Вход подтверждён в Telegram. Права проверяет сервер.';appWindow.postMessage({type:'sz-events-login',login},appOrigin);
+    return;
   }
+  if(!ready||e.source!==appWindow||e.origin!==appOrigin)return;
+  if(e.data?.type==='sz-events-authorized'&&!signedIn){signedIn=true;gate.hidden=true;document.body.classList.add('authorized');window.scrollTo(0,0);}
+  if(e.data?.type==='sz-events-logout'&&signedIn)start();
 });
 again.onclick=start;
 if(window.top===window.self)start();else{widget.hidden=true;notice.textContent='Откройте страницу в отдельной вкладке браузера.';}
