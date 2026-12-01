@@ -1,4 +1,5 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src https://oauth.telegram.org https://script.google.com https://*.googleusercontent.com; img-src 'self'; base-uri 'none'; form-action 'none'"><title>Мероприятия · Созвездие</title>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://telegram.org/js/telegram-web-app.js; frame-src https://oauth.telegram.org https://script.google.com https://*.googleusercontent.com; img-src 'self'; base-uri 'none'; form-action 'none'"><title>Мероприятия · Созвездие</title>
+<script src="https://telegram.org/js/telegram-web-app.js?65"></script>
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="favicon-192x192.png">
@@ -15,17 +16,19 @@ document.querySelector('h1').textContent='Запуски';
 const endpoint='https://script.google.com/macros/s/AKfycbw9aSpihm0KMTNTk5ia9yxdA7W6sUjtknvsXqc7IHpzYwokWhI_bCkWDwa1fWX7FG4xQA/exec';
 const gate=document.getElementById('gate');
 let login=null, ready=false, appWindow=null, appOrigin=null, signedIn=false;
-function start(){if(window.top!==window.self)return;login=null;ready=false;appWindow=null;appOrigin=null;signedIn=false;gate.hidden=false;document.body.classList.remove('authorized');app.classList.add('waiting');app.inert=true;app.setAttribute('aria-hidden','true');app.hidden=false;widget.hidden=false;again.hidden=true;notice.textContent='Подтвердите вход в Telegram. Доступ проверяется отдельно для мероприятий.';widget.src='https://oauth.telegram.org/embed/sozvezdie_da_bot?origin='+encodeURIComponent(location.origin)+'&return_to='+encodeURIComponent(location.origin+location.pathname)+'&size=large&userpic=false&lang=ru';app.src=endpoint;}
+const tg=window.Telegram?.WebApp, mini=typeof tg?.initData==='string'&&!!tg.initData;
+function start(){if(!mini&&window.top!==window.self)return;login=null;ready=false;appWindow=null;appOrigin=null;signedIn=false;gate.hidden=false;document.body.classList.remove('authorized');app.classList.add('waiting');app.inert=true;app.setAttribute('aria-hidden','true');app.hidden=false;widget.hidden=mini;again.hidden=true;notice.textContent='Подтвердите вход в Telegram. Доступ проверяется отдельно для мероприятий.';if(!mini)widget.src='https://oauth.telegram.org/embed/sozvezdie_da_bot?origin='+encodeURIComponent(location.origin)+'&return_to='+encodeURIComponent(location.origin+location.pathname)+'&size=large&userpic=false&lang=ru';app.src=endpoint;if(mini)begin(tg.initData);}
+function begin(value){login=value;widget.hidden=true;again.hidden=true;notice.textContent='Проверяем доступ…';handoff();setTimeout(()=>{if(login===value&&!ready)app.src=endpoint;},6500);setTimeout(()=>{if(login===value&&!signedIn){notice.textContent=ready?'Проверка занимает больше времени. Можно попробовать ещё раз.':'Не удалось открыть сервер запусков.';again.hidden=false;}},20000);}
 function handoff(){if(ready&&login)appWindow.postMessage({type:'sz-events-login',login},appOrigin);}
 function belongs(source){ try{for(let n=source,i=0;n&&i<5;i++){if(n===app.contentWindow)return true;if(n===window||n===n.parent)return false;n=n.parent;}}catch(_){}return false;}
 addEventListener('message',e=>{
-  if(window.top!==window.self)return;
+  if(!mini&&window.top!==window.self)return;
   if(e.origin==='https://oauth.telegram.org'&&e.source===widget.contentWindow){let d;try{d=typeof e.data==='string'?JSON.parse(e.data):e.data;}catch(_){return;}
     if(d?.event==='resize'){
       if(Number.isFinite(d.width)&&d.width>0&&d.width<=500)widget.style.setProperty('--widget-width',Math.ceil(d.width)+'px');
       if(Number.isFinite(d.height)&&d.height>0&&d.height<=160)widget.style.setProperty('--widget-height',Math.ceil(d.height)+'px');
     }
-    if(d?.event==='auth_user'&&d.auth_data?.hash&&!login){login=d.auth_data;const attempt=login;widget.hidden=true;again.hidden=true;notice.textContent='Проверяем доступ…';handoff();setTimeout(()=>{if(login===attempt&&!ready)app.src=endpoint;},6500);setTimeout(()=>{if(login===attempt&&!signedIn){notice.textContent=ready?'Проверка занимает больше времени. Можно попробовать ещё раз.':'Не удалось открыть сервер запусков.';again.hidden=false;}},20000);}return;}
+    if(!mini&&d?.event==='auth_user'&&d.auth_data?.hash&&!login)begin(d.auth_data);return;}
   if(!ready&&e.data?.type==='sz-events-ready'&&/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)&&belongs(e.source)){
     ready=true;appWindow=e.source;appOrigin=e.origin;handoff();
     return;
@@ -33,8 +36,8 @@ addEventListener('message',e=>{
   if(!ready||e.source!==appWindow||e.origin!==appOrigin)return;
   if(e.data?.type==='sz-events-denied'&&!signedIn){notice.textContent=String(e.data.message||'Доступ не подтверждён.').slice(0,400);again.hidden=false;login=null;app.hidden=true;}
   if(e.data?.type==='sz-events-authorized'&&!signedIn&&login){signedIn=true;gate.hidden=true;app.classList.remove('waiting');app.inert=false;app.removeAttribute('aria-hidden');document.body.classList.add('authorized');window.scrollTo(0,0);}
-  if(e.data?.type==='sz-events-logout'&&signedIn)start();
+  if(e.data?.type==='sz-events-logout'&&signedIn){if(mini)tg.close();else start();}
 });
 again.onclick=start;
-if(window.top===window.self)start();else{widget.hidden=true;notice.textContent='Откройте страницу в отдельной вкладке браузера.';}
+if(mini||window.top===window.self){start();if(mini)tg.ready();}else{widget.hidden=true;notice.textContent='Откройте страницу в отдельной вкладке браузера.';}
 </script></body></html>
