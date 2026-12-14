@@ -1528,6 +1528,10 @@ function wsBind(){
 }
 function wsClose(focus){const b=document.querySelector(`[data-wsmenu="${wsOpen}"]`);wsOpen=null;$('#ws-menu')?.remove();b?.setAttribute('aria-expanded','false');if(focus)b?.focus()}
 const WB_DIMS=[['med','Канал'],['src','Источник'],['brand','Бренд'],['camp','Кампания'],['utm','Метки']];   // «Метки» — связка utm_source / utm_medium / utm_campaign (12.11.2026)
+function webMindboxBlock(data){
+  const body=data?`<p class="sub">${esc(data.note)}</p><div class="tbl"><table><thead><tr>${['Аудитория','Отправлено','Open Rate','CTR','Рег. · снимок','Рег. · реестр'].map(t=>`<th>${esc(t)}</th>`).join('')}</tr></thead><tbody>${[...data.rows,['Итого',...data.total]].map(([label,sent,open,ctr,snap,live])=>`<tr><td class="b">${esc(label)}</td>${[sent,open,ctr,snap,live].map((x,i)=>`<td class="r">${x==null?'—':i===1||i===2?pct(x,2):fmt(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="note">${data.metrics.map(([label,value])=>`${esc(label)}: ${value==null?'—':fmt(value)}`).join(' · ')}</p>`:'<p class="sub">Сводка пока не получена из книги запуска.</p>';
+  return `<details class="panel sec" id="web-mindbox" style="margin-bottom:16px"><summary>Mindbox · аудитории email-рассылки</summary>${body}</details>`;
+}
 function vWeb(){
   const W=D.webinars||{list:[]},L=(W.list||[]).filter(w=>w.rows);
   // продажи среза: оплачено — по статусу заявки в Букинге (номер заявки из лида/сделки, 21/30); нет расчёта — по стадии сделки Б24
@@ -1851,6 +1855,7 @@ function vWeb(){
   h+=`<div class="panel sec" id="web-cut" style="margin-bottom:16px"><h2>Трафик</h2><div class="filters" style="margin-bottom:8px"><div class="seg" id="seg-wdim" aria-label="Группировка трафика">${WB_DIMS.map(([key,l])=>`<button type="button" data-d="${key}" aria-pressed="${S.wdim===key}">${l}</button>`).join('')}</div></div>
     <div class="tbl"><table><thead><tr><th></th><th class="r">${nNr?'Участников':'Регистраций'}</th><th class="r">Доля</th><th class="r">В базе ИФ</th><th class="r">Оплата СЗ</th><th class="r">Заявка Б24</th><th class="r">Забронировали</th><th class="r">Из них новые</th></tr></thead>
     <tbody>${gl.map(([name,x])=>line(name,x)).join('')}${line('Итого',{n:NA,inIF:cntA('inIF'),paid:cntA('paid'),req:cntA('req'),booked:cntA('booked'),nb:cntA('newBooked')},true)}</tbody></table></div></div>`;
+  if(w.name==='Сербия и Дунай · 17.12'&&w.date==='2026-12-17')h+=webMindboxBlock(w.mindbox);
   h=h.replace('<!--wsum-->',wsHub(W.pool,L,WKT));
   $('#view').innerHTML=withJump(h,[['web-analysis','Аналитика'],...(ex&&w.seats?[['web-seats','Места']]:[]),...(ex&&w.promo?[['web-promo','Розыгрыш']]:[]),['web-meet',M&&M.people&&M.people.total?'Люди':'Обзвон'],['web-mail','Рассылки'],['web-adv','Реклама'],['web-ads','Поп-ап'],['web-blog','Блогеры'],['web-och','Другие каналы'],['web-days','По дням'],['web-funnel','Воронка и стадии'],['web-cohort','Когорта'],['web-seg','Кто и когда купил'],['web-cut','Трафик']]);
   wsFoldTables($('#view'));
