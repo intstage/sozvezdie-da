@@ -1486,6 +1486,30 @@ function wsSummary(P,A,segments){
       <li><b>Сегменты</b> — кем человек был в день первой подходящей регистрации: новый — не было в Букинге; «покупал» — оплаченный круиз.</li>
       <li>Строка мероприятия считает человека на каждом его мероприятии, поэтому «Сумма строк» больше итога. Тип клиента — по карточке клиента в Букинге.</li>
       <li>Расчёт ночью${P.updated?`, последний — ${esc(new Date(P.updated).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',hour:'2-digit'}))}`:''}.</li></ul></details>`}
+// Facecast: первое сообщение с максимальным значением счётчика «Максимум зрителей».
+// «Сибирь»: «Записи» книги «сказка 21.11», 52 зелёных подтверждения + 7 без записи + 3 отметки о приходе.
+const WS_ATTENDANCE_SNAP={
+  '2026-08-27|Северная сказка · 27.08':{count:445,kind:'peak',time:'20:29:30'},
+  '2026-09-22|Сербия · 22.09':{count:150,kind:'peak',time:'20:02:21'},
+  '2026-10-27|Турция · 27.10':{count:70,kind:'peak',time:'20:12:32'},
+  '2026-11-21|Сибирь · 21.11':{count:62,kind:'marks'},
+  '2026-12-17|Сербия и Дунай · 17.12':{count:51,kind:'peak',time:'20:10:29'}
+};
+function wsAttendance(w,registrations){
+  const snap=WS_ATTENDANCE_SNAP[`${w.date}|${w.name}`];
+  if(snap)return {...snap,rate:Number.isInteger(registrations)&&registrations>0&&snap.count<=registrations?snap.count/registrations:null};
+  const a=w.attendance,d=w.launchKpi;
+  const count=a?a.count:d?.watched,registered=a?(a.registrations??registrations):(d?.registrations??registrations);
+  if(!Number.isInteger(count)||count<0)return {count:null,rate:null};
+  const rate=!a&&Number.isFinite(d?.showUp)&&d.showUp>=0&&d.showUp<=1?d.showUp:
+    Number.isInteger(registered)&&registered>0&&count<=registered?count/registered:null;
+  return {count,rate};
+}
+function wsAttendanceNote(a,fallback){
+  if(a.kind==='peak')return `Facecast: максимум зрителей одновременно. Время снимка в чате: ${a.time}. Это не число уникальных зрителей. Если указан процент, это пик онлайна относительно числа регистраций, не доля пришедших.`;
+  if(a.kind==='marks')return 'Явка по отметкам листа «Записи»: 52 зелёные подтверждённые записи, 7 без записи и 3 с отметкой о приходе. В проценте от регистраций учтены и гости без записи: это не конверсия зарегистрировавшихся.';
+  return fallback;
+}
 function wsFunnel(list){
   const money=n=>n==null?'—':rubF(n);
   const wait=(n,v)=>n==null?'—':`${fmt(n)}${n&&v!=null?`<small>${money(v)}</small>`:''}`;
@@ -1505,11 +1529,15 @@ function wsFunnel(list){
     }
     const date=w.seats?.list?.map(x=>x.date).filter(Boolean).sort()[0]||w.date;
     const link=w.rows?` data-pick="w:${esc(w.name)}" title="Открыть мероприятие"`:'';
-    return `<tr${link}><td class="nw">${date?esc(date.split('-').reverse().join('.')):'—'}</td><td class="b">${esc(w.name)}${w.type==='встреча'?' · офлайн':''}</td>${[wsRegistrations(w,{}),leads,req,paid].map(n=>`<td class="r">${n==null?'—':fmt(n)}</td>`).join('')}<td class="r b">${money(sum)}</td><td class="r">${wait(pending,pendingSum)}</td></tr>`;
+    const registrations=wsRegistrations(w,{}),a=wsAttendance(w,registrations);
+    const num=n=>`<td class="r">${n==null?'—':fmt(n)}</td>`;
+    const label=a.kind==='peak'?'пик онлайна':a.kind==='marks'?'по отметкам':'';
+    return `<tr${link}><td class="nw">${date?esc(date.split('-').reverse().join('.')):'—'}</td><td class="b">${esc(w.name)}${w.type==='встреча'?' · офлайн':''}</td>${num(registrations)}<td class="r">${a.count==null?'—':fmt(a.count)}${label?`<small>${label}${a.rate==null?'':` · ${pct(a.rate,1)} от рег.`}</small>`:a.rate==null?'':`<small>${pct(a.rate,1)}</small>`}</td>${[leads,req,paid].map(num).join('')}<td class="r b">${money(sum)}</td><td class="r">${wait(pending,pendingSum)}</td></tr>`;
   };
-  return `<p class="sub">Все мероприятия из справочника. Здесь только заявки, связанные с лидами мероприятия. Все покупки участников независимо от источника заявки смотрите в «Общей сводной».</p>
-    <div class="tbl"><table><thead><tr><th>Дата</th><th>Мероприятие</th>${['Регистраций','Лидов','Заявок','Продаж','Выручка','Ждут оплаты'].map(t=>`<th class="r">${t}</th>`).join('')}</tr></thead><tbody>${list.map(line).join('')}</tbody></table></div>
-    <details class="how" style=\"margin-top:12px\"><summary>Как считаем</summary><p class="sub">Регистрации берём из реестров, без лидов без регистрации. Лиды берём из среза Б24; если среза «Сербии и Дуная» нет, используем заполнения её формы Б24. Для «Сибири» берём лиды и заявки из листа «Заявки букинг», для экскурсии с подбором круиза вместо лидов считаем анкеты подбора. Продажи и выручка: статусы 21 и 30 и полная стоимость этих заявок. Ждут оплаты: статусы 10, 13, 20 и 33, число заявок и их стоимость отдельно от выручки. «—» означает, что данных нет или заявки ещё не сверены.</p></details>`;
+  return `<div class="tbl" style="margin-top:12px"><table><thead><tr><th>Дата</th><th>Мероприятие</th>${['Регистраций','Доходимость','Лидов*','Заявок*','Продаж','Выручка','Ждут оплаты'].map(t=>`<th class="r"${t.endsWith('*')?' aria-describedby="ws-funnel-note"':''}>${t}</th>`).join('')}</tr></thead><tbody>${list.map(line).join('')}</tbody></table></div>
+    <p class="sub" id="ws-funnel-note" style="margin:12px 0 0">*Все мероприятия из справочника. Здесь только заявки, связанные с лидами мероприятия. Все покупки участников независимо от источника заявки смотрите в «Общей сводной».</p>
+    <p class="sub" style="margin:8px 0 0">По вебинарам показан пик одновременных зрителей Facecast, а не число уникальных зрителей. По офлайн-встрече показана явка по отметкам листа. Проценты — отношение к числу регистраций, не конверсия зарегистрировавшихся в пришедших.</p>
+    <details class="how" style="margin-top:12px"><summary>Как считаем</summary><p class="sub">Регистрации берём из реестров, без лидов без регистрации. Лиды берём из среза Б24; если среза «Сербии и Дуная» нет, используем заполнения её формы Б24. Для «Сибири» берём лиды и заявки из листа «Заявки букинг», для экскурсии с подбором круиза вместо лидов считаем анкеты подбора. Продажи и выручка: статусы 21 и 30 и полная стоимость этих заявок. Ждут оплаты: статусы 10, 13, 20 и 33, число заявок и их стоимость отдельно от выручки. «—» означает, что данных нет или заявки ещё не сверены.</p></details>`;
 }
 function wsHub(P,L,WKT,funnelList=L){
   const id='web-analysis',view=WS_VIEWS.some(([k])=>k===S.wsView)?S.wsView:'sum';
@@ -1561,9 +1589,9 @@ function webSerbiaFormKpi(w){
 function webSerbiaLeadCard(d){
   return `<div class="panel kpi go" data-go="web-funnel" title="Воронка и стадии"><div class="lbl">Заявок из формы Б24</div><div class="val">${fmt(d.leads)}</div><div class="foot"><span>${d.leadRate==null?'По заполнениям формы':pct(d.leadRate,1)+' зрителей подали заявку'}</span></div>${mutedLine('По ID заполнений, не по карточкам лидов')}</div>`;
 }
-function webSerbiaFunnel(d, n, sz){
-  const registered=d.registrations??n;
-  const stages=[['Регистрации',registered],['Смотрели эфир',d.watched,d.showUp],
+function webSerbiaFunnel(d, n, sz, attendance){
+  const registered=n;
+  const stages=[['Регистрации',registered],['Доходимость',attendance.count,attendance.rate],
     ['Заполнения формы Б24',d.leads],['Лиды в Битриксе',sz?.leads],
     ['Заявки в Букинге',sz?.bk?sz.withReq:null],['Оплаченные заявки',sz?.bk?sz.sold:null]];
   const rows=stages.map(([label,value,rate])=>{
@@ -1571,7 +1599,7 @@ function webSerbiaFunnel(d, n, sz){
     return `<div class="row"><span>${esc(label)}</span><div class="bar"><i style="width:${width}%"></i></div><span class="n">${value==null?'—':fmt(value)}</span><span class="cr">${rate==null?'':pct(rate,1)}</span></div>`;
   }).join('');
   const conversion=d.leadRate==null?'':` ${pct(d.leadRate,1)} зрителей подали заявку.`;
-  return `<div class="grid g-2 sec" id="web-funnel"><div class="panel"><h2>Воронка вебинара</h2><div class="funnel">${rows}</div><p class="sub">Заполнения формы показаны отдельно от карточек лидов.${conversion} Прочерк — нет подтверждённого среза.</p></div><div class="panel"><h2>Стадии лидов</h2><div class="empty">Данных о стадиях по заполнениям формы пока нет.</div></div></div>`;
+  return `<div class="grid g-2 sec" id="web-funnel"><div class="panel"><h2>Воронка вебинара</h2><div class="funnel">${rows}</div><p class="sub">${esc(wsAttendanceNote(attendance,'Доходимость — смотрели эфир, не просто открыли страницу.'))} Заполнения формы показаны отдельно от карточек лидов.${conversion} Прочерк — нет подтверждённого среза.</p></div><div class="panel"><h2>Стадии лидов</h2><div class="empty">Данных о стадиях по заполнениям формы пока нет.</div></div></div>`;
 }
 function vWeb(){
   const W=D.webinars||{list:[]},L=(W.list||[]).filter(w=>w.rows);
@@ -1835,18 +1863,19 @@ function vWeb(){
   const segLag=A&&A.n!==NA?` <b>Расчёт по Букингу сделан ${segWhen||'раньше'}: в нём ${fmt(A.n)} из ${fmt(NA)} ${nNr?'участников':'регистраций'}${NA>A.n?` — ещё ${fmt(NA-A.n)} появились позже и попадут в расчёт ночью`:''}.</b>`:'';
   const WKL=[wk==='all'?'Оставили любую заявку':`Оставили заявку на ${wt[2]}`,wk==='all'?'Купили что-либо':`Купили ${wt[2]}`,wt[3]];
   const PPL=paidOf(w);
-  const steps=tracked?(orders?[
+  const attendance=wsAttendance(w,n),startSteps=[['Регистрации',n],['Доходимость',attendance.count,attendance]];
+  const steps=startSteps.concat(tracked?(orders?[
     ['Лидов всего',orders.leads],['Заявок в Букинге',orders.requests],
     ...(payment&&payment.checked?[['Заявок с оплатой',payment.count]]:[])
-  ]:[]):ex?[['Регистрации',n],['Бронь в Б24',k.req]].concat(PPL!=null?[['Оплатили, людей',PPL]]:sz?[['Оплачено броней',sz.sold]]:[])
-    :[[nNr?'Участники':'Регистрации',NA],['Лидов '+evG+' в Б24',sz?sz.leads:cntA('req')]].concat(sz?[[sz.bk?'Оплатили (заявка в Букинге)':'Оплатили (срез сделок)',sz.sold]]:[]);
-  const fun=(st,last,base=n)=>`<div class="funnel">${st.map(([name,v],i)=>`<div class="row"><span>${esc(name)}</span><div class="bar"><i style="width:${base?Math.max(v?0.5:0,Math.min(100,v/base*100)):0}%${last&&i===st.length-1?';background:var(--s2)':''}"></i></div><span class="n">${fmt(v)}</span><span class="cr">${i?`${pct(base?v/base:null,1)} <span class="muted">· ${pct(st[i-1][1]?v/st[i-1][1]:null,0)}</span>`:''}</span></div>`).join('')}</div>`;
+  ]:[]):ex?[['Бронь в Б24',k.req]].concat(PPL!=null?[['Оплатили, людей',PPL]]:sz?[['Оплачено броней',sz.sold]]:[])
+    :[['Лидов '+evG+' в Б24',sz?sz.leads:cntA('req')]].concat(sz?[[sz.bk?'Оплатили (заявка в Букинге)':'Оплатили (срез сделок)',sz.sold]]:[]));
+  const fun=(st,last,base=n)=>`<div class="funnel">${st.map(([name,v,a],i)=>`<div class="row"><span>${esc(name)}</span><div class="bar"><i style="width:${a?(a.rate??0)*100:base?Math.max(v?0.5:0,Math.min(100,v/base*100)):0}%${last&&i===st.length-1?';background:var(--s2)':''}"></i></div><span class="n">${fmt(v)}</span><span class="cr">${a?(a.rate==null?'':pct(a.rate,1)):i?`${pct(base?v/base:null,1)}${st[i-1][2]?'':` <span class="muted">· ${pct(st[i-1][1]?v/st[i-1][1]:null,0)}</span>`}`:''}</span></div>`).join('')}</div>`;
   const launchForm=webSerbiaFormKpi(w);
   if(launchForm){
-    h+=webSerbiaFunnel(launchForm,nP,sz);
+    h+=webSerbiaFunnel(launchForm,n,sz,attendance);
   }else{
   h+=`<div class="grid g-2 sec" id="web-funnel"><div class="panel"><h2>${ex?'Воронка экскурсии':mt?'Воронка встречи':'Воронка вебинара'}</h2><p class="sub">${tracked?'Лиды и заявки из 1G3. С оплатой — заявки со статусом «Предоплата» или «Оплачено» по данным Букинга. '+coverage:ex?'Что стало с регистрациями экскурсии: бронь и оплата. Считаем людей; оплатили — статус брони в Букинге «Оплачено» или «Предоплата», как в «Статусах броней».':`Только то, что пришло через ${mt?'саму встречу':'сам вебинар'}: лид с типом ${evG} в Битриксе → номер заявки в лиде → оплачена ли эта заявка в Букинге (Предоплата или Оплачено)${nNr?`. Участники — люди: ${nw(n,'регистрация','регистрации','регистраций')} и ${nw(nNr,'человек','человека','человек')} без регистрации (оставили заявку через CRM-форму, на лендинге не регистрировались)`:''}${sz?'; ниже — лиды мероприятия в Битриксе (у одного человека бывает несколько) и оплаченные заявки, как в карточках':''}. Где сейчас лиды — в блоке «Стадии лидов».`}${tracked?'':' Справа — доля от '+(nNr?'участников':'регистраций')+' · переход с предыдущего шага.'}</p>
-    ${fun(steps,false,tracked?orders?.leads:NA)}${ex&&PPL!=null?(()=>{const pb=SV?SV.flatMap(x=>x.items||[]).filter(i=>/Оплачено|Предоплата/i.test(i.st)).length:null;
+    ${fun(steps,false,tracked?n:NA)}<p class="sub" style="margin-top:8px">${esc(wsAttendanceNote(attendance,`Доходимость — ${ex||mt?'фактически пришли':'смотрели эфир'}. Процент — от регистраций; прочерк — нет подтверждённых данных.`))}</p>${ex&&PPL!=null?(()=>{const pb=SV?SV.flatMap(x=>x.items||[]).filter(i=>/Оплачено|Предоплата/i.test(i.st)).length:null;
       return pb!=null||sz?`<p class="sub" style="margin-top:8px">Оплаченных броней: ${[pb!=null?`${fmt(pb)} по Букингу`:'',sz?`${fmt(sz.sold)} по сделкам Б24`:''].filter(Boolean).join(' · ')} — у одного человека бывает несколько броней, а Б24 отмечает оплату раньше Букинга.</p>`:''})():''}</div>`;
   // стадии лидов
   // стадии вебинара — по каждому лиду среза Б24 (28.10.2026), как «Лидов в Битриксе»; нет среза — по участникам; экскурсия — статусы броней
