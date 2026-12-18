@@ -1372,7 +1372,7 @@ function wsProducts(P,A){
     </tbody></table></div>`;
 }
 const WS_CT=[['p','Частные лица'],['i','ИП'],['s','Самозанятые'],['g','Агентства'],['o','Прочие']];
-const WS_VIEWS=[['sum','Общая сводная'],['products','Продукты'],['segments','Сегменты']];
+const WS_VIEWS=[['sum','Общая сводная'],['products','Продукты'],['segments','Сегменты'],['cmp','Воронки']];
 function wsModel(P,list,WKT){
   const byName=Object.fromEntries(list.map(w=>[w.name,w]));
   const L=P.ev.map(n=>byName[n]||{name:n});
@@ -1486,20 +1486,48 @@ function wsSummary(P,A,segments){
       <li><b>Сегменты</b> — кем человек был в день первой подходящей регистрации: новый — не было в Букинге; «покупал» — оплаченный круиз.</li>
       <li>Строка мероприятия считает человека на каждом его мероприятии, поэтому «Сумма строк» больше итога. Тип клиента — по карточке клиента в Букинге.</li>
       <li>Расчёт ночью${P.updated?`, последний — ${esc(new Date(P.updated).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',hour:'2-digit'}))}`:''}.</li></ul></details>`}
-function wsHub(P,L,WKT){
+function wsFunnel(list){
+  const money=n=>n==null?'—':rubF(n);
+  const wait=(n,v)=>n==null?'—':`${fmt(n)}${n&&v!=null?`<small>${money(v)}</small>`:''}`;
+  const line=w=>{
+    const b=w.seg?.srezBk,m=w.meetOrders,p=w.promo?.reqs,pf=w.promo?.forms?.find(f=>/подбор/i.test(f.name));
+    let leads,req,paid,sum,pending,pendingSum;
+    if(w.meetOrders!==undefined){
+      leads=m?.leads;req=m?.requests;
+      if(m?.payment&&m.payment.checked===req)({count:paid,value:sum,wait:pending,waitSum:pendingSum}=m.payment);
+    }else if(w.type==='экскурсия'&&p&&pf){
+      leads=pf.ank;req=p.base;
+      if(p.booking&&p.booking.checked===req)({paid,sum,wait:pending,waitSum:pendingSum}=p.booking);
+    }else{
+      leads=w.srez?.leads??b?.rows??w.launchKpi?.leads;
+      req=b?.withReq;
+      if(b&&(b.checked==null||b.checked===req))({paid,sum,wait:pending,waitSum:pendingSum}=b);
+    }
+    const date=w.seats?.list?.map(x=>x.date).filter(Boolean).sort()[0]||w.date;
+    const link=w.rows?` data-pick="w:${esc(w.name)}" title="Открыть мероприятие"`:'';
+    return `<tr${link}><td class="nw">${date?esc(date.split('-').reverse().join('.')):'—'}</td><td class="b">${esc(w.name)}${w.type==='встреча'?' · офлайн':''}</td>${[wsRegistrations(w,{}),leads,req,paid].map(n=>`<td class="r">${n==null?'—':fmt(n)}</td>`).join('')}<td class="r b">${money(sum)}</td><td class="r">${wait(pending,pendingSum)}</td></tr>`;
+  };
+  return `<p class="sub">Все мероприятия из справочника. Здесь только заявки, связанные с лидами мероприятия. Все покупки участников независимо от источника заявки смотрите в «Общей сводной».</p>
+    <div class="tbl"><table><thead><tr><th>Дата</th><th>Мероприятие</th>${['Регистраций','Лидов','Заявок','Продаж','Выручка','Ждут оплаты'].map(t=>`<th class="r">${t}</th>`).join('')}</tr></thead><tbody>${list.map(line).join('')}</tbody></table></div>
+    <details class="how"><summary>Как считаем</summary><p class="sub">Регистрации берём из реестров, без лидов без регистрации. Лиды берём из среза Б24; если среза «Сербии и Дуная» нет, используем заполнения её формы Б24. Для «Сибири» берём лиды и заявки из листа «Заявки букинг», для экскурсии с подбором круиза вместо лидов считаем анкеты подбора. Продажи и выручка: статусы 21 и 30 и полная стоимость этих заявок. Ждут оплаты: статусы 10, 13, 20 и 33, число заявок и их стоимость отдельно от выручки. «—» означает, что данных нет или заявки ещё не сверены.</p></details>`;
+}
+function wsHub(P,L,WKT,funnelList=L){
   const id='web-analysis',view=WS_VIEWS.some(([k])=>k===S.wsView)?S.wsView:'sum';
   const open=`<div class="panel sec${wsFoldC(id)}" id="${id}" style="margin-bottom:16px">${wsFoldH(id,'Аналитика мероприятий')}`;
-  if(!P?.p||P.error)return `${open}<div class="empty">${P?.error?'Список людей мероприятий не прочитан: '+esc(P.error):'Данные появятся после ночного обновления Букинга.'}</div></div>`;
+  const tabs=`${open}<div class="seg ws-switch" role="group" aria-label="Вид аналитики">${WS_VIEWS.map(([k,t])=>`<button type="button" data-wsview="${k}" aria-pressed="${view===k}">${t}</button>`).join('')}</div>`;
+  if(view==='cmp')return `${tabs}<div id="ws-results">${wsFunnel(funnelList)}</div></div>`;
+  if(!P?.p||P.error)return `${tabs}<div class="empty">${P?.error?'Список людей мероприятий не прочитан: '+esc(P.error):'Данные появятся после ночного обновления Букинга.'}</div></div>`;
   const A=wsModel(P,L,WKT);
-  return `${open}<div class="seg ws-switch" role="group" aria-label="Вид аналитики">${WS_VIEWS.map(([k,t])=>`<button type="button" data-wsview="${k}" aria-pressed="${view===k}">${t}</button>`).join('')}</div>
-    ${wsControls(P,A)}<div id="ws-results">${view==='products'?wsProducts(P,A):wsSummary(P,A,view==='segments')}</div></div>`;
+  return `${tabs}${wsControls(P,A)}<div id="ws-results">${view==='products'?wsProducts(P,A):wsSummary(P,A,view==='segments')}</div></div>`;
 }
 function wsBind(){
-  const el=$('#web-analysis'),bar=el?.querySelector('.ws-toolbar');if(!bar)return;
+  const el=$('#web-analysis'),bar=el?.querySelector('.ws-toolbar');if(!el)return;
   const F=S.wsF||(S.wsF={}),go=()=>{save();render()},position=()=>{
     const pop=el.querySelector('#ws-menu'),b=el.querySelector(`[data-wsmenu="${wsOpen}"]`);if(!pop||!b)return;
     const box=el.querySelector('.ws-tools').getBoundingClientRect();pop.style.left=Math.max(0,Math.min(b.getBoundingClientRect().left-box.left,box.width-pop.offsetWidth))+'px';
   };
+  el.querySelector('.ws-switch').onclick=e=>{const b=e.target.closest('[data-wsview]');if(!b)return;S.wsView=b.dataset.wsview;wsOpen=null;go()};
+  if(!bar)return;
   bar.scrollLeft=wsScroll;bar.onscroll=()=>{wsScroll=bar.scrollLeft;position()};position();
   const search=()=>{const s=wsQ.trim().toLowerCase();el.querySelectorAll('.pf-list label[data-s]').forEach(l=>l.hidden=!!s&&!l.dataset.s.includes(s))};search();
   el.addEventListener('input',e=>{if(e.target.classList.contains('pf-q')){wsQ=e.target.value;search()}});
@@ -1514,7 +1542,6 @@ function wsBind(){
     if(d.wsv!=null){const x=F[wsField]||(F[wsField]={x:0,v:[]});x.v=t.checked?[...new Set([...x.v,d.wsv])]:x.v.filter(v=>v!==d.wsv);return go()}
   });
   el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
-    if(d.wsview){S.wsView=d.wsview;wsOpen=null;return go()}
     if(d.wsmenu){wsOpen=wsOpen===d.wsmenu?null:d.wsmenu;wsField=null;wsQ='';return render()}
     if(d.wse){wsField=d.wse;wsQ='';return render()}
     if(d.wsd){delete F[d.wsd];wsQ='';return go()}
@@ -1863,7 +1890,7 @@ function vWeb(){
   h+=`<div class="panel sec" id="web-cut" style="margin-bottom:16px"><h2>Трафик</h2><div class="filters" style="margin-bottom:8px"><div class="seg" id="seg-wdim" aria-label="Группировка трафика">${WB_DIMS.map(([key,l])=>`<button type="button" data-d="${key}" aria-pressed="${S.wdim===key}">${l}</button>`).join('')}</div></div>
     <div class="tbl"><table><thead><tr><th></th><th class="r">${nNr?'Участников':'Регистраций'}</th><th class="r">Доля</th><th class="r">В базе ИФ</th><th class="r">Оплата СЗ</th><th class="r">Заявка Б24</th><th class="r">Забронировали</th><th class="r">Из них новые</th></tr></thead>
     <tbody>${gl.map(([name,x])=>line(name,x)).join('')}${line('Итого',{n:NA,inIF:cntA('inIF'),paid:cntA('paid'),req:cntA('req'),booked:cntA('booked'),nb:cntA('newBooked')},true)}</tbody></table></div></div>`;
-  h=h.replace('<!--wsum-->',wsHub(W.pool,L,WKT));
+  h=h.replace('<!--wsum-->',wsHub(W.pool,L,WKT,W.list));
   $('#view').innerHTML=withJump(h,[['web-analysis','Аналитика'],...(ex&&w.seats?[['web-seats','Места']]:[]),...(ex&&w.promo?[['web-promo','Розыгрыш']]:[]),['web-meet',M&&M.people&&M.people.total?'Люди':'Обзвон'],['web-mail','Рассылки'],['web-adv','Реклама'],['web-ads','Поп-ап'],['web-blog','Блогеры'],['web-och','Другие каналы'],['web-days','По дням'],['web-funnel','Воронка и стадии'],['web-cohort','Когорта'],['web-seg','Кто и когда купил'],['web-cut','Трафик']]);
   wsFoldTables($('#view'));
   $('#web-pick').onclick=e=>{const b=e.target.closest('[data-w]');if(!b)return;S.web=b.dataset.w;save();render()};
