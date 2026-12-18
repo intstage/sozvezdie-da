@@ -453,6 +453,7 @@ footer.method h3{font:600 12px var(--body);letter-spacing:.06em;text-transform:u
 footer.method dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px 28px;margin:0}
 footer.method dt{font-weight:600;color:var(--ink2);margin:0 0 2px}footer.method dd{margin:0}
 .panel>details.how{margin:-4px 0 10px}.panel>details.how summary{cursor:pointer;color:var(--link);font-size:12.5px;width:max-content}.panel>details.how .sub{margin:4px 0 0}
+#web-analysis #ws-results>details.how{margin-top:12px}
 footer.method .how{margin-top:3px;font-size:13px;color:var(--muted)}footer.method .how summary{cursor:pointer;color:var(--link);font-size:12.5px;width:max-content}footer.method .how[open] summary{margin-bottom:2px}
 /* Навигация: «Назад» — к предыдущей вкладке, «Наверх» — в начало страницы */
 .fab{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:15;display:flex;flex-direction:column;gap:10px}
@@ -1536,7 +1537,7 @@ function wsFunnel(list){
   };
   return `<div class="tbl" style="margin-top:12px"><table><thead><tr><th>Дата</th><th>Мероприятие</th>${['Регистраций','Доходимость','Лидов*','Заявок*','Продаж','Выручка','Ждут оплаты'].map(t=>`<th class="r"${t.endsWith('*')?' aria-describedby="ws-funnel-note"':''}>${t}</th>`).join('')}</tr></thead><tbody>${list.map(line).join('')}</tbody></table></div>
     <p class="sub" id="ws-funnel-note" style="margin:12px 0 0">*Все мероприятия из справочника. Здесь только заявки, связанные с лидами мероприятия. Все покупки участников независимо от источника заявки смотрите в «Общей сводной».</p>
-    <details class="how" style="margin-top:12px"><summary>Как считаем</summary>
+    <details class="how"><summary>Как считаем</summary>
       <p class="sub" style="margin:8px 0">По вебинарам показан пик одновременных зрителей Facecast, а не число уникальных зрителей. По офлайн-встрече показана явка по отметкам листа. Проценты — отношение к числу регистраций, не конверсия зарегистрировавшихся в пришедших.</p>
       <p class="sub">Регистрации берём из реестров, без лидов без регистрации. Лиды берём из среза Б24; если среза «Сербии и Дуная» нет, используем заполнения её формы Б24. Для «Сибири» берём лиды и заявки из листа «Заявки букинг», для экскурсии с подбором круиза вместо лидов считаем анкеты подбора. Продажи и выручка: статусы 21 и 30 и полная стоимость этих заявок. Ждут оплаты: статусы 10, 13, 20 и 33, число заявок и их стоимость отдельно от выручки. «—» означает, что данных нет или заявки ещё не сверены.</p></details>`;
 }
