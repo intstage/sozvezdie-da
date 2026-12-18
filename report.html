@@ -1585,6 +1585,16 @@ function wsBind(){
 }
 function wsClose(focus){const b=document.querySelector(`[data-wsmenu="${wsOpen}"]`);wsOpen=null;$('#ws-menu')?.remove();b?.setAttribute('aria-expanded','false');if(focus)b?.focus()}
 const WB_DIMS=[['med','Канал'],['src','Источник'],['brand','Бренд'],['camp','Кампания'],['utm','Метки']];   // «Метки» — связка utm_source / utm_medium / utm_campaign (12.11.2026)
+function webLaunchTraffic(data, dim){
+  if(!data||!Number.isInteger(data.total)||data.total<0||!Array.isArray(data.groups))return null;
+  const idx={src:0,med:1,camp:2,brand:3}[dim], groups=new Map();let total=0;
+  for(const row of data.groups){
+    if(!Array.isArray(row)||row.length!==5||row.slice(0,4).some(v=>typeof v!=='string')||!Number.isInteger(row[4])||row[4]<1)return null;
+    const key=dim==='utm'?row.slice(0,3).join(' / '):row[idx];
+    groups.set(key,(groups.get(key)||0)+row[4]);total+=row[4];
+  }
+  return total===data.total?{groups,total}:null;
+}
 function webSerbiaFormKpi(w){
   return w.name==='Сербия и Дунай · 17.12'&&w.date==='2026-12-17'&&Number.isFinite(w.launchKpi?.leads)?w.launchKpi:null;
 }
@@ -1926,12 +1936,16 @@ function vWeb(){
       </ul></div>`;
   } else h+=`<div class="panel sec" id="web-seg" style="margin-bottom:16px"><h2>Кто пришёл и когда купил</h2><div class="empty">Считается по Букингу ночью (лист «Мероприятия: Букинг») или сразу — меню таблицы «Заявки» → «Мероприятия: пересчитать сегменты по Букингу».</div></div>`;
   // разрез
-  const di=c[S.wdim],g={},keyOf=S.wdim==='utm'?r=>['src','med','camp'].map(k=>w.dict[k][r[c[k]]]).join(' / '):r=>w.dict[S.wdim][r[di]];all.forEach(r=>{const key=keyOf(r);const x=g[key]||(g[key]={n:0,inIF:0,paid:0,req:0,booked:0,nb:0});x.n++;x.inIF+=r[c.inIF];x.paid+=r[c.paid];x.req+=r[c.req];x.booked+=r[c.booked];x.nb+=r[c.newBooked]});
+  const launchCut=w.name==='Сербия и Дунай · 17.12'&&w.date==='2026-12-17';
+  const formCut=launchCut?webLaunchTraffic(w.launchTraffic,S.wdim):null;
+  const di=c[S.wdim],g=Object.create(null),emptyCut=()=>({n:0,inIF:0,paid:0,req:0,booked:0,nb:0}),keyOf=S.wdim==='utm'?r=>['src','med','camp'].map(k=>w.dict[k][r[c[k]]]).join(' / '):r=>w.dict[S.wdim][r[di]];all.forEach(r=>{const key=keyOf(r);const x=g[key]||(g[key]=emptyCut());x.n++;x.inIF+=r[c.inIF];x.paid+=r[c.paid];x.req+=r[c.req];x.booked+=r[c.booked];x.nb+=r[c.newBooked]});
+  if(formCut)for(const key of formCut.groups.keys())if(!g[key])g[key]=emptyCut();
   const gl=Object.entries(g).sort((a,b)=>b[1].n-a[1].n);
-  const line=(name,x,b)=>`<tr><td class="${b?'b':''}">${esc(name)}</td><td class="r">${fmt(x.n)}</td><td class="r">${pct(x.n/NA,0)}</td><td class="r">${fmt(x.inIF)} <span class="muted">${pct(x.n?x.inIF/x.n:null,0)}</span></td><td class="r">${fmt(x.paid)} <span class="muted">${pct(x.n?x.paid/x.n:null,0)}</span></td><td class="r">${fmt(x.req)} <span class="muted">${pct(x.n?x.req/x.n:null,0)}</span></td><td class="r">${fmt(x.booked)}</td><td class="r">${fmt(x.nb)}</td></tr>`;
+  const line=(name,x,b)=>`<tr><td class="${b?'b':''}">${esc(name)}</td><td class="r">${fmt(x.n)}</td><td class="r">${pct(x.n/NA,0)}</td><td class="r">${fmt(x.inIF)} <span class="muted">${pct(x.n?x.inIF/x.n:null,0)}</span></td><td class="r">${fmt(x.paid)} <span class="muted">${pct(x.n?x.paid/x.n:null,0)}</span></td><td class="r">${launchCut?(formCut?fmt(b?formCut.total:(formCut.groups.get(name)||0)):'—'):`${fmt(x.req)} <span class="muted">${pct(x.n?x.req/x.n:null,0)}</span>`}</td><td class="r">${fmt(x.booked)}</td><td class="r">${fmt(x.nb)}</td></tr>`;
   h+=`<div class="panel sec" id="web-cut" style="margin-bottom:16px"><h2>Трафик</h2><div class="filters" style="margin-bottom:8px"><div class="seg" id="seg-wdim" aria-label="Группировка трафика">${WB_DIMS.map(([key,l])=>`<button type="button" data-d="${key}" aria-pressed="${S.wdim===key}">${l}</button>`).join('')}</div></div>
-    <div class="tbl"><table><thead><tr><th></th><th class="r">${nNr?'Участников':'Регистраций'}</th><th class="r">Доля</th><th class="r">В базе ИФ</th><th class="r">Оплата СЗ</th><th class="r">Заявка Б24</th><th class="r">Забронировали</th><th class="r">Из них новые</th></tr></thead>
-    <tbody>${gl.map(([name,x])=>line(name,x)).join('')}${line('Итого',{n:NA,inIF:cntA('inIF'),paid:cntA('paid'),req:cntA('req'),booked:cntA('booked'),nb:cntA('newBooked')},true)}</tbody></table></div></div>`;
+    <div class="tbl"><table><thead><tr><th></th><th class="r">${nNr?'Участников':'Регистраций'}</th><th class="r">Доля</th><th class="r">В базе ИФ</th><th class="r">Оплата СЗ</th><th class="r">${launchCut?'Заявки из формы Б24':'Заявка Б24'}</th><th class="r">Забронировали</th><th class="r">Из них новые</th></tr></thead>
+    <tbody>${gl.map(([name,x])=>line(name,x)).join('')}${line('Итого',{n:NA,inIF:cntA('inIF'),paid:cntA('paid'),req:cntA('req'),booked:cntA('booked'),nb:cntA('newBooked')},true)}</tbody></table></div>${launchCut?`<p class="sub">${formCut?'Источник заявок: лист «Лиды» таблицы запуска, по UTM регистрации. Бронирования считаются отдельно.':'Разбивка заявок из формы по каналам пока недоступна.'}</p>`:''}</div>`;
+
   h=h.replace('<!--wsum-->',wsHub(W.pool,L,WKT,W.list));
   $('#view').innerHTML=withJump(h,[['web-analysis','Аналитика'],...(ex&&w.seats?[['web-seats','Места']]:[]),...(ex&&w.promo?[['web-promo','Розыгрыш']]:[]),['web-meet',M&&M.people&&M.people.total?'Люди':'Обзвон'],['web-mail','Рассылки'],['web-adv','Реклама'],['web-ads','Поп-ап'],['web-blog','Блогеры'],['web-och','Другие каналы'],['web-days','По дням'],['web-funnel','Воронка и стадии'],['web-cohort','Когорта'],['web-seg','Кто и когда купил'],['web-cut','Трафик']]);
   wsFoldTables($('#view'));
