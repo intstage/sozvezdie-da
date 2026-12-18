@@ -1561,6 +1561,18 @@ function webSerbiaFormKpi(w){
 function webSerbiaLeadCard(d){
   return `<div class="panel kpi go" data-go="web-funnel" title="Воронка и стадии"><div class="lbl">Заявок из формы Б24</div><div class="val">${fmt(d.leads)}</div><div class="foot"><span>${d.leadRate==null?'По заполнениям формы':pct(d.leadRate,1)+' зрителей подали заявку'}</span></div>${mutedLine('По ID заполнений, не по карточкам лидов')}</div>`;
 }
+function webSerbiaFunnel(d, n, sz){
+  const registered=d.registrations??n;
+  const stages=[['Регистрации',registered],['Смотрели эфир',d.watched,d.showUp],
+    ['Заполнения формы Б24',d.leads],['Лиды в Битриксе',sz?.leads],
+    ['Заявки в Букинге',sz?.bk?sz.withReq:null],['Оплаченные заявки',sz?.bk?sz.sold:null]];
+  const rows=stages.map(([label,value,rate])=>{
+    const width=registered&&value!=null?Math.min(100,Math.max(value?0.5:0,value/registered*100)):0;
+    return `<div class="row"><span>${esc(label)}</span><div class="bar"><i style="width:${width}%"></i></div><span class="n">${value==null?'—':fmt(value)}</span><span class="cr">${rate==null?'':pct(rate,1)}</span></div>`;
+  }).join('');
+  const conversion=d.leadRate==null?'':` ${pct(d.leadRate,1)} зрителей подали заявку.`;
+  return `<div class="grid g-2 sec" id="web-funnel"><div class="panel"><h2>Воронка вебинара</h2><div class="funnel">${rows}</div><p class="sub">Заполнения формы показаны отдельно от карточек лидов.${conversion} Прочерк — нет подтверждённого среза.</p></div><div class="panel"><h2>Стадии лидов</h2><div class="empty">Данных о стадиях по заполнениям формы пока нет.</div></div></div>`;
+}
 function vWeb(){
   const W=D.webinars||{list:[]},L=(W.list||[]).filter(w=>w.rows);
   // продажи среза: оплачено — по статусу заявки в Букинге (номер заявки из лида/сделки, 21/30); нет расчёта — по стадии сделки Б24
@@ -1831,8 +1843,7 @@ function vWeb(){
   const fun=(st,last,base=n)=>`<div class="funnel">${st.map(([name,v],i)=>`<div class="row"><span>${esc(name)}</span><div class="bar"><i style="width:${base?Math.max(v?0.5:0,Math.min(100,v/base*100)):0}%${last&&i===st.length-1?';background:var(--s2)':''}"></i></div><span class="n">${fmt(v)}</span><span class="cr">${i?`${pct(base?v/base:null,1)} <span class="muted">· ${pct(st[i-1][1]?v/st[i-1][1]:null,0)}</span>`:''}</span></div>`).join('')}</div>`;
   const launchForm=webSerbiaFormKpi(w);
   if(launchForm){
-    const show=[['Регистрации',nP],...(launchForm.watched==null?[]:[['Смотрели эфир',launchForm.watched]])];
-    h+=`<div class="grid g-2 sec" id="web-funnel"><div class="panel"><h2>Воронка вебинара</h2>${fun(show,false,nP)}<p class="sub">Заявок из формы Б24: ${fmt(launchForm.leads)}. ${launchForm.leadRate==null?'':pct(launchForm.leadRate,1)+' зрителей подали заявку.'}</p></div><div class="panel"><h2>Стадии лидов</h2><div class="empty">Данных о стадиях по этим заявкам пока нет. Заполнение формы не подтверждает создание карточки лида.</div></div></div>`;
+    h+=webSerbiaFunnel(launchForm,nP,sz);
   }else{
   h+=`<div class="grid g-2 sec" id="web-funnel"><div class="panel"><h2>${ex?'Воронка экскурсии':mt?'Воронка встречи':'Воронка вебинара'}</h2><p class="sub">${tracked?'Лиды и заявки из 1G3. С оплатой — заявки со статусом «Предоплата» или «Оплачено» по данным Букинга. '+coverage:ex?'Что стало с регистрациями экскурсии: бронь и оплата. Считаем людей; оплатили — статус брони в Букинге «Оплачено» или «Предоплата», как в «Статусах броней».':`Только то, что пришло через ${mt?'саму встречу':'сам вебинар'}: лид с типом ${evG} в Битриксе → номер заявки в лиде → оплачена ли эта заявка в Букинге (Предоплата или Оплачено)${nNr?`. Участники — люди: ${nw(n,'регистрация','регистрации','регистраций')} и ${nw(nNr,'человек','человека','человек')} без регистрации (оставили заявку через CRM-форму, на лендинге не регистрировались)`:''}${sz?'; ниже — лиды мероприятия в Битриксе (у одного человека бывает несколько) и оплаченные заявки, как в карточках':''}. Где сейчас лиды — в блоке «Стадии лидов».`}${tracked?'':' Справа — доля от '+(nNr?'участников':'регистраций')+' · переход с предыдущего шага.'}</p>
     ${fun(steps,false,tracked?orders?.leads:NA)}${ex&&PPL!=null?(()=>{const pb=SV?SV.flatMap(x=>x.items||[]).filter(i=>/Оплачено|Предоплата/i.test(i.st)).length:null;
